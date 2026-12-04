@@ -1,9 +1,18 @@
 import {StoryEngine} from "./engine.js";
 import {sound} from "./audio.js";
 import {storage} from "./storage.js";
+import {chronicler} from "./chronicler.js";
 
 let isTyping = false;
 let skipTypewriter = false;
+let activeMode = 'classic';
+let aiState = {
+    inventory: [],
+    clues: [],
+    history: [],
+    currentScene: null,
+    endingsUnlocked: []
+};
 const engine = new StoryEngine();
 const sceneChapterEl = document.getElementById('scene-chapter');
 const sceneTitleEl = document.getElementById('scene-title');
@@ -22,6 +31,14 @@ const rewindBtn = document.getElementById('rewind-btn');
 const restartBtn = document.getElementById('restart-btn');
 const themeToggleBtn = document.getElementById('theme-toggle-btn');
 const audioToggleBtn = document.getElementById('audio-toggle-btn');
+const casesModalEl = document.getElementById('cases-modal');
+const casesToggleBtn = document.getElementById('cases-toggle-btn');
+const casesCloseBtn = document.getElementById('cases-close-btn');
+const casesBackdropEl = document.getElementById('cases-backdrop');
+const startClassicBtn = document.getElementById('start-classic-btn');
+const presetCaseBtns = document.querySelectorAll('.preset-case-btn');
+const customCaseForm = document.getElementById('custom-case-form');
+const customPremiseInput = document.getElementById('custom-premise-input');
 const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 async function renderScene(scene, state) {
     if (!scene) return;
@@ -73,7 +90,7 @@ async function renderScene(scene, state) {
     choicesContainerEl.innerHTML = '';
     if (scene.choices && scene.choices.length > 0) {
         scene.choices.forEach((choice, index) => {
-            const isUnlocked = engine.canChoose(choice);
+            const isUnlocked = activeMode === 'ai' || engine.canChoose(choice);
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'choice-card';
@@ -94,9 +111,13 @@ async function renderScene(scene, state) {
                 <span class="choice-text">${choice.text}</span>
             `;
                 button.addEventListener('click', () => {
-                    sound.playDistantThunder();
-                    engine.makeChoice(index);
+                    sound.playWaxStamp();
                     window.scrollTo({top: 0, behavior: 'smooth'});
+                    if (activeMode === 'ai') {
+                        handleAIChoice(scene, choice.text);
+                    } else {
+                        engine.makeChoice(index);
+                    }
                 });
             }
             choicesContainerEl.appendChild(button);
@@ -183,16 +204,28 @@ journalCloseBtn.addEventListener('click', closeJournal);
 journalBackdropEl.addEventListener('click', closeJournal);
 rewindBtn.addEventListener('click', () => {
     sound.playWaxStamp();
-    if (engine.rewind()) {
+    if (activeMode === 'ai') {
+        if (aiState.history.length > 0) {
+            const prevScene = aiState.history.pop();
+            aiState.currentScene = prevScene;
+            renderScene(prevScene, aiState);
+            closeJournal();
+        }
+    } else if (engine.rewind()) {
         closeJournal();
     }
 });
 restartBtn.addEventListener('click', () => {
-    if (confirm('Are you sure you want to restart  your investigation from the gates?')) {
+    if (confirm('Are you sure you want to restart your investigation from the beginning?')) {
         sound.playWaxStamp();
-        storage.clearBookmark();
-        engine.restart();
-        closeJournal();
+        if (activeMode === 'ai') {
+            closeJournal();
+            launchAIStory(chronicler.premise);
+        } else {
+            storage.clearBookmark();
+            engine.restart();
+            closeJournal();
+        }
     }
 });
 const THEME_KEY = 'inkwell_theme';
@@ -247,10 +280,117 @@ engine.onStateChange((scene, state) => {
     storage.saveBookmark(state);
     renderScene(scene, state);
 });
+function openCasesModal() {
+    casesModalEl.classList.add('open');
+    casesModalEl.removeAttribute('aria-hidden');
+    casesModalEl.removeAttribute('inert');
+    casesCloseBtn.focus();
+}
+function closeCasesModal() {
+    if (document.activeElement && casesModalEl.contains(document.activeElement)) {
+        document.activeElement.blur();
+    }
+    casesToggleBtn.focus();
+    casesModalEl.classList.remove('open');
+    casesModalEl.setAttribute('aria-hidden', 'true');
+    casesModalEl.setAttribute('inert', '');
+}
+casesToggleBtn.addEventListener('click', openCasesModal);
+casesCloseBtn.addEventListener('click', closeCasesModal);
+casesBackdropEl.addEventListener('click', closeCasesModal);
+function showChroniclerLoading(message = "The Chronicler dips a fresh quill into the inkwell...") {
+    sceneChapterEl.textContent = "Chronicler Active";
+    sceneTitleEl.textContent = "Inscribing Next Passage";
+    itemBannerEl.classList.add('hidden');
+    storyContentEl.innerHTML = `<p class="chronicler-loading">${message}</p>`;
+    choicesContainerEl.innerHTML = '';
+}
+function applyAIDiscoveries(scene) {
+    if (scene.item && !aiState.inventory.some(i => i.name === scene.item.name)) {
+        aiState.inventory.push(scene.item);
+    }
+    if (scene.clue && !aiState.clues.includes(scene.clue)) {
+        aiState.clues.push(scene.clue);
+    }
+    if (scene.isEnding && scene.endingType && !aiState.endingsUnlocked.includes(scene.endingType)) {
+        aiState.endingsUnlocked.push(scene.endingType);
+    }
+}
+async function launchAIStory(premise) {
+    activeMode = 'ai';
+    closeCasesModal();
+    aiState = {
+        inventory: [],
+        clues: [],
+        history: [],
+        currentScene: null,
+        endingsUnlocked: [...aiState.endingsUnlocked]
+    };
+    showChroniclerLoading("Summoning The Chronicler to inscribe your prologue...");
+    try {
+        const scene = await chronicler.startStory(premise);
+        aiState.currentScene = scene;
+        applyAIDiscoveries(scene);
+        renderScene(scene, aiState);
+    } catch (error) {
+        storyContentEl.innerHTML = `
+            <p class="story-paragraph" style="color: var(--accent-crimson);">
+                The Chronicler could not reach the archives: ${error.message}.
+            </p>
+        `;
+    }
+}
+async function handleAIChoice(currentScene, choiceText) {
+    if (currentScene.isEnding) {
+        openCasesModal();
+        return;
+    }
+    aiState.history.push(currentScene);
+    showChroniclerLoading();
+    try {
+        const nextScene = await chronicler.advanceStory(
+            choiceText,
+            aiState.inventory,
+            aiState.clues
+        );
+        aiState.currentScene = nextScene;
+        applyAIDiscoveries(nextScene);
+        renderScene(nextScene, aiState);
+    } catch (error) {
+        aiState.history.pop();
+        storyContentEl.innerHTML = `
+            <p class="story-paragraph" style="color: var(--accent-crimson);">
+                The Chronicler faltered mid-sentence: ${error.message}. Rewind or pick another tale.
+            </p>
+        `;
+    }
+}
+startClassicBtn.addEventListener('click', () => {
+    sound.playWaxStamp();
+    activeMode = 'classic';
+    closeCasesModal();
+    engine.restart();
+});
+presetCaseBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+        sound.playWaxStamp();
+        const premise = btn.getAttribute('data-premise');
+        if (premise) launchAIStory(premise);
+    });
+});
+customCaseForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const premise = customPremiseInput.value.trim();
+    if (premise) {
+        sound.playWaxStamp();
+        customPremiseInput.value = '';
+        launchAIStory(premise);
+    }
+});
 async function init() {
     try {
         await engine.loadStory();
-        const savedBookmark = storage.hasBookmark();
+        const savedBookmark = storage.loadBookmark();
         if (savedBookmark && storage.hasBookmark()) {
             engine.restoreState(savedBookmark);
             itemBannerEl.classList.remove('hidden');

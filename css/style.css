@@ -528,3 +528,117 @@ body {
     border-color: var(--accent-gold);
     background-color: rgba(255, 255, 255, 0.06);
 }
+.cases-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    visibility: hidden;
+    pointer-events: none;
+    transition: visibility 0.25s ease;
+}
+.cases-modal.open {
+    visibility: visible;
+    pointer-events: auto;
+}
+.cases-modal.open .journal-backdrop {
+    opacity: 1;
+}
+.cases-dialog {
+    position: relative;
+    z-index: 1;
+    background-color: var(--bg-parchment);
+    border: 2px solid var(--border-parchment);
+    border-radius: 4px;
+    box-shadow: var(--shadow-parchment);
+    max-width: 620px;
+    width: 100%;
+    max-height: 88vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transform: translateY(10px);
+    opacity: 0;
+    transition: transform 0.25s ease, opacity 0.25s ease;
+}
+.cases-modal.open .cases-dialog {
+    transform: translateY(0);
+    opacity: 1;
+}
+.cases-body {
+    padding: 1.5rem;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.6rem;
+}
+.case-presets-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+}
+.case-option-card {
+    width: 100%;
+    text-align: left;
+    background: var(--bg-parchment-subtle);
+    border: 1px solid var(--border-parchment);
+    border-radius: 4px;
+    padding: 0.9rem 1.15rem;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    transition: border-color 0.2s ease, transform 0.15s ease;
+}
+.case-option-card:hover {
+    border-color: var(--accent-crimson);
+    transform: translateX(3px);
+}
+.case-option-title {
+    font-family: var(--font-serif-title);
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--accent-crimson);
+}
+.case-option-desc {
+    font-family: var(--font-serif-prose);
+    font-size: 0.9rem;
+    color: var(--text-muted);
+}
+.custom-case-form {
+    display: flex;
+    gap: 0.65rem;
+}
+.custom-premise-input {
+    flex: 1;
+    padding: 0.65rem 0.9rem;
+    font-family: var(--font-serif-prose);
+    font-size: 0.95rem;
+    color: var(--text-ink);
+    background-color: var(--bg-parchment-subtle);
+    border: 1px solid var(--border-parchment);
+    border-radius: 4px;
+    outline: none;
+}
+.custom-premise-input:focus {
+    border-color: var(--accent-crimson);
+}
+.custom-submit-btn {
+    border-color: var(--accent-crimson);
+    color: var(--accent-crimson);
+    white-space: nowrap;
+}
+.chronicler-loading {
+    font-style: italic;
+    color: var(--text-muted);
+    padding: 1.5rem 0;
+    text-align: center;
+}
+@media (max-width: 600px) {
+    .custom-case-form {
+        flex-direction: column;
+    }
+}
